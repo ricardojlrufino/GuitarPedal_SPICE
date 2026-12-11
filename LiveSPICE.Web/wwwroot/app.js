@@ -116,7 +116,7 @@ for (const ev of ['dragenter', 'dragover']) addEventListener(ev, (e) => { e.prev
 for (const ev of ['dragleave', 'drop']) addEventListener(ev, (e) => { e.preventDefault(); document.body.classList.remove('dragging'); });
 addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f) decodeBlob(f, f.name); });
 
-$('demoBtn').onclick = () => setInput(makeDemo(), 'Sinal de teste');
+$('demoBtn').onclick = () => setInput(makeDemo(), 'Test signal');
 function makeDemo() {   // plucked low-E style notes with harmonics, 4 s
     const ctx = audioCtx(), dur = 4, n = SAMPLE_RATE * dur, buf = ctx.createBuffer(1, n, SAMPLE_RATE), d = buf.getChannelData(0);
     const notes = [[0, 82.4], [1, 110], [2, 146.8], [3, 196]];
@@ -503,13 +503,17 @@ knobify($('gainOut'), { label: 'Output', format: dbFmt, size: 46, title: 'Gain a
     const t0 = performance.now();
     try { await workerReady; S.ready = true; setEngine(`engine ready (${((performance.now() - t0) / 1000).toFixed(1)} s)`, 'ok'); }
     catch (e) { setEngine('engine error', 'bad'); showError(e.message); }
+    // The optional Python backend ("Server Backend") exists only when the app is served by python_backend/server.py.
+    // On static hosting (e.g. GitHub Pages) api/status is a 404 / HTML page, so the in-browser WebAssembly engine stays selected.
     try {
-        const st = await (await fetch('api/status', { cache: 'no-store' })).json();
-        if (st.native) {
+        const res = await fetch('api/status', { cache: 'no-store' });
+        const st = res.ok && /json/.test(res.headers.get('content-type') || '') ? await res.json() : null;
+        if (st && st.native) {
             S.native = true; const o = $('backend').querySelector('option[value=native]');
             o.disabled = false; o.textContent = 'Server Backend'; $('backend').value = 'native';
         }
-    } catch { /* static hosting: only the WASM engine is available */ }
+    } catch { /* no backend reachable */ }
+    if (!S.native) { $('backend').value = 'wasm'; $('backend').hidden = true; }      // only one engine available: nothing to choose
     await loadCircuitList();
     lastSel = $('circuitSelect').value; if (S.xml) editor.open(S.xml);
     updateButtons(); drawAll();

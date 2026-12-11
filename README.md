@@ -4,6 +4,10 @@
 
 You draw (or open) a pedal circuit, load or record a guitar take, press **Process**, and compare the original (**A**) with the processed (**B**) audio, with waveforms and instant A/B switching. Processing is **offline** (not real time), which makes it possible to run heavier circuits (tube preamps, multi-stage distortions) than a live simulation would allow.
 
+![PedalSpice WEB: schematic editor, pot knobs and A/B comparison of the original and processed audio](docs/screenshot.png)
+
+*The Big Muff Pi open in the editor, with its pots as knobs and the original (A) vs. processed (B) waveforms.*
+
 ## What this fork adds
 
 | Component | What it is |
@@ -30,6 +34,19 @@ The core libraries (`Circuit`, `ComputerAlgebra`, `Util`) are unchanged and rema
 
 Requirements: [.NET 8 SDK](https://dotnet.microsoft.com/download) with the WebAssembly workload, and Python 3.
 
+**Installing .NET 8 on Linux / macOS (no `sudo`)** — uses Microsoft's official install script and puts the SDK in `~/dotnet` (`build.sh` and `python_backend/run.sh` look for it there):
+
+```bash
+curl -sSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
+bash /tmp/dotnet-install.sh --channel 8.0 --install-dir "$HOME/dotnet"
+export PATH="$HOME/dotnet:$PATH" DOTNET_ROOT="$HOME/dotnet"     # add to ~/.bashrc or ~/.zshrc to keep it
+dotnet --version                                                # should print 8.0.x
+```
+
+Or install it with your package manager, e.g. `sudo apt install dotnet-sdk-8.0` (Ubuntu/Debian), `sudo dnf install dotnet-sdk-8.0` (Fedora), `brew install dotnet@8` (macOS).
+
+Then build and run:
+
 ```bash
 dotnet workload install wasm-experimental     # once
 cd LiveSPICE.Web
@@ -39,6 +56,12 @@ python_backend/run.sh --port 8080             # static server + native engine ("
 ```
 
 Then open <http://localhost:8080/>. Use `localhost` (or HTTPS): browsers only allow microphone access on secure pages.
+
+## Static site on GitHub Pages
+
+[`.github/workflows/pages.yml`](.github/workflows/pages.yml) builds the web app and publishes it as a static site on every push to `master` (or manually from the *Actions* tab). The published site has no backend, so it always runs on the in-browser **WebAssembly engine** (the engine selector is hidden when no Server Backend is reachable).
+
+One-time setup: in the repository go to **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**. The site is then served at `https://<user>.github.io/<repository>/`. The first load downloads about 23 MB (the .NET runtime); later visits use the browser cache.
 
 ## Quick start (command line)
 

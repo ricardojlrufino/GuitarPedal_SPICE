@@ -1,0 +1,70 @@
+name: Deploy web app (GitHub Pages)
+
+# Builds the WebAssembly app (LiveSPICE.Web) into a static site and publishes it to GitHub Pages.
+# The site has no backend, so it always runs on the in-browser WebAssembly engine.
+# One-time setup: repository Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  build:
+    name: Build static site
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (with the ComputerAlgebra submodule)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Install the WebAssembly workload
+        run: dotnet workload install wasm-experimental
+
+      - name: Build the app and bundle the example circuits
+        run: bash LiveSPICE.Web/build.sh
+
+      - name: Prepare the site
+        run: |
+          SITE=LiveSPICE.Web/bin/Release/net8.0/browser-wasm/AppBundle
+          touch "$SITE/.nojekyll"          # serve the _framework folder as-is
+          du -sh "$SITE"
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: LiveSPICE.Web/bin/Release/net8.0/browser-wasm/AppBundle
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
