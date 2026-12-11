@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <NoWarn>CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS8625;NETSDK1138</NoWarn>
+    <WasmMainJSPath>wwwroot/worker.js</WasmMainJSPath>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Circuit components are created by reflection; trimming would break them. -->
+    <PublishTrimmed>false</PublishTrimmed>
+    <WasmBuildNative>false</WasmBuildNative>
+  </PropertyGroup>
+  <ItemGroup>
+    <WasmExtraFilesToDeploy Include="wwwroot\index.html" />
+    <WasmExtraFilesToDeploy Include="wwwroot\app.js" />
+    <WasmExtraFilesToDeploy Include="wwwroot\editor.js" />
+    <WasmExtraFilesToDeploy Include="wwwroot\ui.js" />
+    <WasmExtraFilesToDeploy Include="wwwroot\style.css" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\Circuit\Components\*.xml" LogicalName="lib/%(Filename).xml" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\SchematicSvg\SvgRenderer.cs" Link="SvgRenderer.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Circuit\Circuit.csproj" />
+    <ProjectReference Include="..\ComputerAlgebra\ComputerAlgebra\ComputerAlgebra.csproj" />
+    <ProjectReference Include="..\Util\Util.csproj" />
+  </ItemGroup>
+</Project>
