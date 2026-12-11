@@ -46,6 +46,10 @@ public static partial class Engine
         return SchematicSvg.SvgRenderer.Render(schematic, true, 1);
     }
 
+    /// <summary>Exports a .schx as a SPICE netlist (.cir) compatible with LTspice.</summary>
+    [JSExport]
+    public static string ExportSpice(string schxXml) => SpiceNetlist.Export(Build(schxXml, new StringLog()));
+
     [JSImport("reportProgress", "worker.js")]
     static partial void ReportProgress(double fraction);
 

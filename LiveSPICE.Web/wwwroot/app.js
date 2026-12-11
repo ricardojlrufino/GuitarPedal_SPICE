@@ -115,6 +115,13 @@ async function exportSvg(xml, name) {
     a.download = (name || 'schematic') + '.svg'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
+async function exportSpice(xml, name) {
+    await workerReady;
+    const { text } = await call({ type: 'spice', xml });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    a.download = (name || 'circuit').replace(/[^\w\- ]+/g, '_') + '.cir'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
 // ───────────────────────── audio input ─────────────────────────
 function setInput(audioBuffer, label) {
     const n = audioBuffer.length, mono = new Float32Array(n);
@@ -458,6 +465,7 @@ $('dlBtn').onclick = () => {
 const editor = initEditor({
     showError,
     exportSvg,
+    exportSpice,
     fileName: () => ($('circuitSelect').selectedOptions[0]?.text || 'circuit').replace(/^✎\s*/, '').replace(/ \(edited\)$/, ''),
     async applyXml(xml, name) {                    // use the edited circuit in the simulator
         const key = 'custom:edited', sel = $('circuitSelect');

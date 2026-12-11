@@ -137,6 +137,7 @@ export function initEditor(api) {
     const confirmDiscard = () => !st.sc || st.sc.version === st.appliedVersion || st.sc.version === 0 || confirm('Discard the changes that have not been applied to the simulator yet?');
     for (const [id, fn] of Object.entries(actions)) $(id).onclick = fn;
     $('edSvgBtn').onclick = async () => { try { await api.exportSvg(await E('Save'), st.sc?.name || api.fileName()); } catch (e) { api.showError(e.message); } };
+    $('edSpiceBtn').onclick = async () => { try { await api.exportSpice(await E('Save'), st.sc?.name || api.fileName()); } catch (e) { api.showError('SPICE export failed: ' + e.message); } };
     $('edOpenFile').onchange = async (e) => {
         const f = e.target.files[0]; e.target.value = ''; if (!f) return;
         try { await E('Load', await f.text()); st.sel.clear(); st.appliedVersion = -1; await refresh(); fit(); } catch (err) { api.showError('Invalid file: ' + err.message); }

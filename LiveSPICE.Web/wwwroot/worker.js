@@ -28,6 +28,8 @@ self.onmessage = (e) => {
             self.postMessage({ type: 'loaded', id: m.id, info });
         } else if (m.type === 'svg') {
             self.postMessage({ type: 'svg', id: m.id, svg: exports.RenderSvg(m.xml) });
+        } else if (m.type === 'spice') {
+            self.postMessage({ type: 'spice', id: m.id, text: exports.ExportSpice(m.xml) });
         } else if (m.type === 'process') {
             const t0 = performance.now();
             const out64 = exports.Process(m.xml, JSON.stringify(m.options), m.input);
