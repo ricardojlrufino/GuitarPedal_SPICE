@@ -25,8 +25,9 @@ Options:
   --gain-in dB       Gain applied to the input before the circuit (default 0)
   --gain-out dB      Gain applied to the output (default 0)
   --pot NAME=VALUE   Set a potentiometer / variable resistor (0..1). Repeatable.
+  --switch NAME=POS  Set a switch (SPDT, SP3T, ...) to a position, 0-based. Repeatable.
   --float            Write 32-bit float WAV instead of 16-bit PCM
-  --list-pots        List the controls (pots) of the circuit and exit
+  --list-pots        List the controls (pots and switches) of the circuit and exit
   --stats-json FILE  Write timing stats ({solveSeconds, simSeconds, realtime, peak}) as JSON
   --progress         Print 'PROGRESS <0..1>' lines on stderr while simulating
   -v                 Verbose circuit analysis log";
@@ -39,6 +40,7 @@ Options:
             bool asFloat = false, listPots = false, verbose = false, progress = false;
             string? statsJson = null;
             var pots = new Dictionary<string, double>();
+            var switches = new Dictionary<string, int>();
             try
             {
                 for (int i = 0; i < args.Length; i++)
@@ -58,6 +60,13 @@ Options:
                         case "--progress": progress = true; break;
                         case "--stats-json": statsJson = Next(); break;
                         case "-h": case "--help": Console.WriteLine(Usage); return 0;
+                        case "--switch":
+                            {
+                                var sv = args[++i].Split(new[] { '=' }, 2);
+                                if (sv.Length != 2) throw new ArgumentException("--switch expects NAME=POSITION");
+                                switches[sv[0]] = int.Parse(sv[1], CultureInfo.InvariantCulture);
+                            }
+                            break;
                         case "--pot":
                             var kv = Next().Split('=', 2);
                             if (kv.Length != 2) throw new ArgumentException("--pot expects NAME=VALUE");
@@ -85,7 +94,20 @@ Options:
             {
                 foreach (var p in circuit.Components.OfType<IPotControl>())
                     Console.WriteLine($"{((Component)p).Name,-12} {p.PotValue:G3}  group='{p.Group}'  ({p.GetType().Name})");
+                foreach (var b in circuit.Components.OfType<IButtonControl>())
+                    Console.WriteLine($"{((Component)b).Name,-12} position {b.Position} of {b.NumPositions}  group='{b.Group}'  ({b.GetType().Name})");
                 return 0;
+            }
+
+            foreach (var kv in switches)
+            {
+                var matches = circuit.Components.OfType<IButtonControl>().Where(b => ((Component)b).Name == kv.Key).ToList();
+                if (matches.Count == 0)
+                {
+                    Console.Error.WriteLine($"Error: no switch named '{kv.Key}'. Use --list-pots.");
+                    return 2;
+                }
+                foreach (var b in matches) b.Position = Math.Clamp(kv.Value, 0, b.NumPositions - 1);
             }
 
             foreach (var kv in pots)

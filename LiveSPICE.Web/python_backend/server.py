@@ -97,6 +97,7 @@ class Handler(SimpleHTTPRequestHandler):
             int(opt["sampleRate"]), int(opt["oversample"]), int(opt["iterations"])
             float(opt["gainInDb"]), float(opt["gainOutDb"])
             pots = {str(k): float(v) for k, v in opt.get("pots", {}).items()}
+            switches = {str(k): int(v) for k, v in opt.get("switches", {}).items()}
         except (KeyError, ValueError, TypeError) as e:
             return self._json(400, {"error": "bad request: %s" % e})
 
@@ -118,6 +119,8 @@ class Handler(SimpleHTTPRequestHandler):
                    "--gain-in", repr(float(opt["gainInDb"])), "--gain-out", repr(float(opt["gainOutDb"]))]
             for k, v in pots.items():
                 cmd += ["--pot", "%s=%r" % (k, v)]
+            for k, v in switches.items():
+                cmd += ["--switch", "%s=%d" % (k, v)]
             proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
             errors = []
             try:

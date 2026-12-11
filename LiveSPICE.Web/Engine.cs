@@ -49,7 +49,7 @@ public static partial class Engine
     [JSImport("reportProgress", "worker.js")]
     static partial void ReportProgress(double fraction);
 
-    /// <summary>Parses a .schx and returns JSON: {name, description, pots:[{name,value,group}], inputs, outputs}.</summary>
+    /// <summary>Parses a .schx and returns JSON: {name, description, pots:[{name,value,group}], switches:[{name,position,count,group}], inputs, outputs}.</summary>
     [JSExport]
     public static string LoadCircuit(string schxXml)
     {
@@ -74,6 +74,18 @@ public static partial class Engine
                 w.WriteEndObject();
             }
             w.WriteEndArray();
+            w.WriteStartArray("switches");
+            foreach (var b in c.Components.OfType<IButtonControl>())
+            {
+                w.WriteStartObject();
+                w.WriteString("name", ((Component)b).Name);
+                w.WriteNumber("position", b.Position);
+                w.WriteNumber("count", b.NumPositions);
+                w.WriteString("group", b.Group ?? "");
+                w.WriteString("type", b.GetType().Name);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
             w.WriteString("log", log.ToString());
             w.WriteEndObject();
         }
@@ -92,7 +104,7 @@ public static partial class Engine
 
     /// <summary>
     /// Runs a mono signal through the circuit.
-    /// options JSON: {sampleRate, oversample, iterations, gainInDb, gainOutDb, pots:{name:value}}
+    /// options JSON: {sampleRate, oversample, iterations, gainInDb, gainOutDb, pots:{name:value}, switches:{name:position}}
     /// </summary>
     [JSExport]
     public static double[] Process(string schxXml, string optionsJson, double[] input)
@@ -107,9 +119,12 @@ public static partial class Engine
         bool fresh = o.TryGetProperty("fresh", out var fr) && fr.GetBoolean();   // bypass the solver cache
         var pots = new SortedDictionary<string, double>();
         foreach (var p in o.GetProperty("pots").EnumerateObject()) pots[p.Name] = p.Value.GetDouble();
+        var switches = new SortedDictionary<string, int>();      // switch positions change the equations, so they are part of the solver cache key
+        if (o.TryGetProperty("switches", out var sws))
+            foreach (var p in sws.EnumerateObject()) switches[p.Name] = p.Value.GetInt32();
 
         var log = new StringLog();
-        string key = $"{schxXml.GetHashCode()}|{sampleRate}|{oversample}|" + string.Join(",", pots.Select(k => $"{k.Key}={k.Value:R}"));
+        string key = $"{schxXml.GetHashCode()}|{sampleRate}|{oversample}|" + string.Join(",", pots.Select(k => $"{k.Key}={k.Value:R}")) + "|" + string.Join(",", switches.Select(k => $"{k.Key}={k.Value}"));
         var sw = Stopwatch.StartNew();
         double solveSeconds = 0;
         if (fresh || key != cacheKey)
@@ -118,6 +133,9 @@ public static partial class Engine
             foreach (var kv in pots)
                 foreach (var p in circuit.Components.OfType<IPotControl>().Where(p => ((Component)p).Name == kv.Key))
                     p.PotValue = Math.Clamp(kv.Value, 0, 1);
+            foreach (var kv in switches)
+                foreach (var b in circuit.Components.OfType<IButtonControl>().Where(b => ((Component)b).Name == kv.Key))
+                    b.Position = Math.Clamp(kv.Value, 0, b.NumPositions - 1);
 
             if (circuit.Components.OfType<Input>().Count() != 1)
                 throw new InvalidOperationException("The circuit needs exactly one Input component.");

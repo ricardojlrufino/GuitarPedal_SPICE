@@ -357,7 +357,7 @@ export function initEditor(api) {
     // ───── keyboard ─────
     window.addEventListener('keyup', (e) => { if (e.code === 'Space') st.space = false; });
     window.addEventListener('keydown', async (e) => {
-        const tg = e.target; if (!st.open || tg.tagName === 'INPUT' || tg.tagName === 'SELECT' || tg.tagName === 'TEXTAREA' || (tg.closest && tg.closest('.knob'))) return;
+        const tg = e.target; if (!st.open || tg.tagName === 'INPUT' || tg.tagName === 'SELECT' || tg.tagName === 'TEXTAREA' || (tg.closest && tg.closest('.knob, .swc'))) return;
         if (e.code === 'Space' && document.activeElement !== svg) return;      // Space plays audio unless the canvas has focus (pan)
         const ctrl = e.ctrlKey || e.metaKey; let used = true;
         if (e.code === 'Space') st.space = true;

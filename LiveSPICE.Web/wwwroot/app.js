@@ -33,7 +33,7 @@ function call(msg, transfer = []) {
 // ───────────────────────── state ─────────────────────────
 const S = {
     ctx: null, inBuf: null, outBuf: null,
-    xml: null, info: null, pots: {},
+    xml: null, info: null, pots: {}, switches: {},
     which: 'A', playing: false, offset: 0, startCtxTime: 0, startOffset: 0, src: null, gain: null,
     matchGain: 1, busy: false, ready: false, results: {}, outKind: null, native: false, abort: null,
 };
@@ -65,7 +65,7 @@ async function loadCircuitList() {
 
 const CIRCUIT_ERR = 'This circuit needs exactly 1 Input component and at least 1 Speaker.';
 async function selectCircuit(xml) {
-    S.xml = xml; S.info = null; S.pots = {};
+    S.xml = xml; S.info = null; S.pots = {}; S.switches = {};
     $('pots').innerHTML = ''; $('circuitInfo').textContent = 'analyzing…';
     clearOutput(); updateButtons();
     try {
@@ -82,8 +82,29 @@ async function selectCircuit(xml) {
             knobify(r, { label: p.name, format: (v) => (v * 10).toFixed(1), title: `${p.name}${p.group ? ' (group ' + p.group + ')' : ''} — drag, scroll or use the arrow keys · double-click to reset` });
             r.addEventListener('input', () => { S.pots[p.name] = +r.value; });
         }
+        // Switches (SPDT, SP3T, ...). Switches that share a non-empty group are ganged: one control moves all of them.
+        const gangs = new Map();
+        for (const sw of info.switches || []) { S.switches[sw.name] = sw.position; const k = sw.group || '\0' + sw.name; (gangs.get(k) || gangs.set(k, []).get(k)).push(sw); }
+        for (const members of gangs.values()) $('pots').appendChild(makeSwitch(members));
     } catch (e) { $('circuitInfo').textContent = ''; showError('Could not read the circuit: ' + e.message); S.xml = null; }
     updateButtons();
+}
+
+// A switch control: one segmented button per position (position 0 is the first throw). Ganged switches share one control.
+function makeSwitch(members) {
+    const first = members[0], count = Math.min(...members.map(m => m.count));
+    const box = document.createElement('div'); box.className = 'swc';
+    box.title = `${members.map(m => m.name).join(', ')} (${first.type}) — click a position` + (members.length > 1 ? ` · group "${first.group}"` : '');
+    const seg = document.createElement('div'); seg.className = 'sw-seg'; seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-label', first.name);
+    const btns = [];
+    const set = (pos) => { for (const m of members) S.switches[m.name] = pos; btns.forEach((b, i) => { b.classList.toggle('on', i === pos); b.setAttribute('aria-checked', i === pos); }); };
+    for (let i = 0; i < count; i++) {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = i + 1; b.setAttribute('role', 'radio'); b.title = `${first.name}: position ${i + 1}`;
+        b.onclick = () => set(i); btns.push(b); seg.appendChild(b);
+    }
+    const lab = document.createElement('div'); lab.className = 'kl'; lab.textContent = members.length > 1 ? first.group : first.name;
+    box.append(seg, lab); set(Math.min(first.position, count - 1));
+    return box;
 }
 
 // ───────────────────────── SVG export ─────────────────────────
@@ -209,7 +230,7 @@ function clearOutput() { S.outBuf = null; S.results = {}; renderComparison(); if
 function options() {
     return {
         sampleRate: S.inBuf.sampleRate, oversample: +$('oversample').value, iterations: +$('iterations').value,
-        gainInDb: +$('gainIn').value, gainOutDb: +$('gainOut').value, pots: S.pots,
+        gainInDb: +$('gainIn').value, gainOutDb: +$('gainOut').value, pots: S.pots, switches: S.switches,
     };
 }
 // Runs one backend and resolves to {output: Float32Array, stats}.
@@ -401,7 +422,7 @@ $('waves').addEventListener('pointerdown', (e) => {
     addEventListener('pointermove', move); addEventListener('pointerup', up);
 });
 addEventListener('keydown', (e) => {
-    const tg = e.target; if (tg.tagName === 'SELECT' || tg.tagName === 'TEXTAREA' || (tg.tagName === 'INPUT' && tg.type !== 'checkbox' && tg.type !== 'range') || (tg.closest && tg.closest('.knob'))) return;
+    const tg = e.target; if (tg.tagName === 'SELECT' || tg.tagName === 'TEXTAREA' || (tg.tagName === 'INPUT' && tg.type !== 'checkbox' && tg.type !== 'range') || (tg.closest && tg.closest('.knob, .swc'))) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'Space' && document.activeElement !== $('edSvg')) { e.preventDefault(); togglePlay(); }
     else if (e.code === 'KeyA' && !e.shiftKey) select('A');

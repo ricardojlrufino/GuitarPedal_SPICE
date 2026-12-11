@@ -2,6 +2,8 @@
 
 > A fork of [LiveSPICE](https://github.com/dsharlet/LiveSPICE) focused on **simulating guitar pedals and preamps** — from the **browser** (WebAssembly) or on the **desktop / command line** — without needing the original real-time Windows application.
 
+> **⚠️ Beta.** The web app, the editor and the command-line tools added by this fork are **beta software and have not been widely tested**. Expect bugs, rough edges and missing features; so far they have only been exercised on Linux with Chromium and on the example circuits shipped in `Tests/`. Results should be double-checked, and bug reports are welcome. The underlying LiveSPICE engine is the upstream one, unmodified.
+
 You draw (or open) a pedal circuit, load or record a guitar take, press **Process**, and compare the original (**A**) with the processed (**B**) audio, with waveforms and instant A/B switching. Processing is **offline** (not real time), which makes it possible to run heavier circuits (tube preamps, multi-stage distortions) than a live simulation would allow.
 
 ![PedalSpice WEB: schematic editor, pot knobs and A/B comparison of the original and processed audio](docs/screenshot.png)
@@ -80,6 +82,7 @@ The solver and simulation use `System.Linq.Expressions`. In the browser this is 
 
 ## Limitations
 
+- **Beta status**: not widely tested (see the note at the top).
 - Offline processing only; the web app is not a real-time effect.
 - The circuit must have exactly one `Input` component and at least one `Speaker`.
 - No subcircuit editing in the web editor yet; SPICE `.lib` files are not loaded into the palette.
