@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LiveSPICE Web — Editor de pedais e pré-amps</title>
+<title>PedalSpice WEB</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Ctext y=%2713%27 font-size=%2714%27%3E%E2%9A%A1%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -11,66 +11,55 @@
 
 <!-- ═════════ barra superior ═════════ -->
 <header id="topbar">
-  <div class="brand"><span class="logo">⚡</span> LiveSPICE <em>Web</em></div>
+  <div class="brand"><span class="logo">⚡</span> PedalSpice <em>WEB</em></div>
   <div class="tb-group">
-    <label class="tb-label" for="circuitSelect">Circuito</label>
-    <select id="circuitSelect" aria-label="Circuito"></select>
-    <label class="btn sm" title="Abrir um arquivo .schx no simulador">Abrir .schx…<input type="file" id="circuitFile" accept=".schx,.xml" hidden></label>
+    <label class="tb-label" for="circuitSelect">Circuit</label>
+    <select id="circuitSelect" aria-label="Circuit"></select>
+    <label class="btn sm" title="Open a .schx file">Open .schx…<input type="file" id="circuitFile" accept=".schx,.xml" hidden></label>
     <span id="circuitInfo" class="muted small ellipsis"></span>
   </div>
   <span class="grow"></span>
-  <div class="tb-group run">
-    <label class="tb-label" for="backend">Motor</label>
-    <select id="backend" title="Onde o circuito é resolvido e simulado">
-      <option value="wasm">Navegador (WebAssembly)</option>
-      <option value="native" disabled>Python · .NET nativo (indisponível)</option>
-    </select>
-    <button id="processBtn" class="btn primary" disabled>► Processar</button>
-    <button id="bothBtn" class="btn" disabled hidden title="Roda nos dois motores sem cache e compara tempo e resultado">Rodar nos dois</button>
-    <button id="cancelBtn" class="btn danger" hidden>■ Cancelar</button>
-  </div>
-  <div id="engineStatus" class="pill">carregando motor…</div>
+  <div id="engineStatus" class="pill">loading engine…</div>
 </header>
 
 <!-- ═════════ barra de ferramentas do editor ═════════ -->
-<div id="toolbar" role="toolbar" aria-label="Ferramentas do editor">
+<div id="toolbar" role="toolbar" aria-label="Editor tools">
   <div class="tgroup">
-    <button id="edNew" class="tool" title="Novo circuito vazio"><i>＋</i><span>Novo</span></button>
-    <label class="tool" title="Abrir um arquivo .schx no editor"><i>📂</i><span>Abrir</span><input type="file" id="edOpenFile" accept=".schx,.xml" hidden></label>
-    <button id="edSave" class="tool" title="Baixar como .schx"><i>💾</i><span>Salvar</span></button>
-    <button id="edSvgBtn" class="tool" title="Exportar o esquemático como SVG"><i>🖼</i><span>SVG</span></button>
+    <button id="edNew" class="tool" title="New empty circuit"><i>＋</i><span>New</span></button>
+    <label class="tool" title="Open a .schx file in the editor"><i>📂</i><span>Open</span><input type="file" id="edOpenFile" accept=".schx,.xml" hidden></label>
+    <button id="edSave" class="tool" title="Download as .schx"><i>💾</i><span>Save</span></button>
+    <button id="edSvgBtn" class="tool" title="Export the schematic as SVG"><i>🖼</i><span>SVG</span></button>
   </div>
   <div class="tgroup">
-    <button id="edUndo" class="tool" title="Desfazer (Ctrl+Z)"><i>↶</i><span>Desfazer</span></button>
-    <button id="edRedo" class="tool" title="Refazer (Ctrl+Y)"><i>↷</i><span>Refazer</span></button>
+    <button id="edUndo" class="tool" title="Undo (Ctrl+Z)"><i>↶</i><span>Undo</span></button>
+    <button id="edRedo" class="tool" title="Redo (Ctrl+Y)"><i>↷</i><span>Redo</span></button>
   </div>
   <div class="tgroup">
-    <button id="edToolSel" class="tool active" title="Selecionar / mover (V)"><i>⌖</i><span>Selecionar</span></button>
-    <button id="edToolWire" class="tool" title="Desenhar fios (W)"><i>⌇</i><span>Fio</span></button>
+    <button id="edToolSel" class="tool active" title="Select / move (V)"><i>⌖</i><span>Select</span></button>
+    <button id="edToolWire" class="tool" title="Draw wires (W)"><i>⌇</i><span>Wire</span></button>
   </div>
   <div class="tgroup">
-    <button id="edRotate" class="tool" title="Girar (R)"><i>⟲</i><span>Girar</span></button>
-    <button id="edFlip" class="tool" title="Espelhar (F)"><i>⇋</i><span>Espelhar</span></button>
-    <button id="edCopy" class="tool" title="Copiar (Ctrl+C)"><i>⧉</i><span>Copiar</span></button>
-    <button id="edPaste" class="tool" title="Colar (Ctrl+V)"><i>📋</i><span>Colar</span></button>
-    <button id="edDelete" class="tool" title="Apagar (Del)"><i>🗑</i><span>Apagar</span></button>
+    <button id="edRotate" class="tool" title="Rotate (R)"><i>⟲</i><span>Rotate</span></button>
+    <button id="edFlip" class="tool" title="Flip (F)"><i>⇋</i><span>Flip</span></button>
+    <button id="edCopy" class="tool" title="Copy (Ctrl+C)"><i>⧉</i><span>Copy</span></button>
+    <button id="edPaste" class="tool" title="Paste (Ctrl+V)"><i>📋</i><span>Paste</span></button>
+    <button id="edDelete" class="tool" title="Delete (Del)"><i>🗑</i><span>Delete</span></button>
   </div>
   <div class="tgroup">
-    <button id="editBtn" class="tool" title="Recarrega no editor o circuito selecionado no simulador"><i>↻</i><span>Recarregar</span></button>
-    <button id="themeBtn" class="tool" title="Alternar o fundo do esquemático (claro/escuro)"><i>◐</i><span>Fundo</span></button>
+    <button id="editBtn" class="tool" title="Reload the simulator's circuit into the editor"><i>↻</i><span>Reload</span></button>
+    <button id="themeBtn" class="tool" title="Toggle the schematic background (light/dark)"><i>◐</i><span>Background</span></button>
   </div>
   <span class="grow"></span>
   <span id="edDirty" class="dirty"></span>
-  <button id="edApply" class="btn accent" title="Usa o circuito do editor no simulador">Aplicar ao simulador</button>
 </div>
 
-<!-- ═════════ área de trabalho ═════════ -->
+<!-- ═════════ workspace ═════════ -->
 <main id="stepEditor" class="workspace">
 
   <!-- paleta -->
   <aside id="leftPane" class="pane left">
-    <div class="pane-head"><b>Componentes</b><button class="pane-x" data-collapse="left" title="Recolher painel">‹</button></div>
-    <input id="edSearch" type="search" placeholder="Buscar: 12AX7, 1N4148, JFET…" aria-label="Buscar componente">
+    <div class="pane-head"><b>Components</b><button class="pane-x" data-collapse="left" title="Collapse panel">‹</button></div>
+    <input id="edSearch" type="search" placeholder="Search: 12AX7, 1N4148, JFET…" aria-label="Search components">
     <div id="edPalette" class="palette"></div>
   </aside>
 
@@ -84,38 +73,38 @@
         <rect id="edMarquee" style="display:none" fill="#1e90ff22" stroke="#1e90ff" stroke-dasharray="2 1" stroke-width="1"/></g>
     </svg>
     <div class="cv-zoom">
-      <button id="edZoomOut" title="Diminuir">−</button>
+      <button id="edZoomOut" title="Zoom out">−</button>
       <span id="edZoom" class="mono"></span>
-      <button id="edZoomIn" title="Aumentar">+</button>
-      <button id="edFit" title="Enquadrar tudo">⤢</button>
+      <button id="edZoomIn" title="Zoom in">+</button>
+      <button id="edFit" title="Fit to view">⤢</button>
     </div>
-    <div class="cv-badge" id="edBadgeBox" title="Resultado da verificação do circuito"><span id="edBadge">verificando…</span></div>
+    <div class="cv-badge" id="edBadgeBox" title="Circuit check result"><span id="edBadge">checking…</span></div>
     <div class="cv-status"><span id="edHint"></span><span id="edCoord" class="mono"></span></div>
-    <button class="edge-toggle l" data-collapse="left" title="Mostrar/ocultar componentes">›</button>
-    <button class="edge-toggle r" data-collapse="right" title="Mostrar/ocultar inspetor">‹</button>
+    <button class="edge-toggle l" data-collapse="left" title="Show/hide components">›</button>
+    <button class="edge-toggle r" data-collapse="right" title="Show/hide inspector">‹</button>
   </section>
 
   <!-- inspetor -->
   <aside id="rightPane" class="pane right">
     <div class="tabs" role="tablist">
-      <button class="tab active" data-tab="props" role="tab">Propriedades</button>
-      <button class="tab" data-tab="sim" role="tab">Simulação</button>
-      <button class="tab" data-tab="check" role="tab">Verificação <span id="edTabBadge" class="tbadge" hidden></span></button>
+      <button class="tab active" data-tab="props" role="tab">Properties</button>
+      <button class="tab" data-tab="sim" role="tab">Simulation</button>
+      <button class="tab" data-tab="check" role="tab">Checks <span id="edTabBadge" class="tbadge" hidden></span></button>
     </div>
     <div class="tabpane active" data-pane="props"><div id="edProps" class="props"></div></div>
     <div class="tabpane" data-pane="sim">
-      <h3>Parâmetros</h3>
+      <h3>Parameters</h3>
       <div class="form">
         <label>Oversampling
           <select id="oversample"><option>1</option><option>2</option><option>4</option><option selected>8</option><option>16</option></select></label>
-        <label>Iterações (Newton)
+        <label>Iterations (Newton)
           <input type="number" id="iterations" min="1" max="64" value="8"></label>
       </div>
-      <p class="muted small">Mais oversampling reduz o aliasing em circuitos que saturam, mas multiplica o tempo de simulação.</p>
+      <p class="muted small">More oversampling reduces aliasing in circuits that clip, but multiplies the simulation time.</p>
       <div id="stepCompare" hidden>
-        <h3>Comparação de motores</h3>
+        <h3>Engine comparison</h3>
         <table id="cmpTable">
-          <thead><tr><th>Motor</th><th>Solver</th><th>Simulação</th><th>× t. real</th><th>Total</th><th>Pico</th></tr></thead>
+          <thead><tr><th>Engine</th><th>Solver</th><th>Simulation</th><th>× realtime</th><th>Total</th><th>Peak</th></tr></thead>
           <tbody></tbody>
         </table>
         <p id="cmpNote" class="muted small"></p>
@@ -125,12 +114,12 @@
   </aside>
 </main>
 
-<!-- ═════════ doca inferior: controles + áudio A/B ═════════ -->
+<!-- ═════════ bottom dock: circuit controls + A/B audio ═════════ -->
 <footer id="dock">
-  <div id="dockSplit" class="dock-split" title="Arraste para redimensionar"></div>
+  <div id="dockSplit" class="dock-split" title="Drag to resize"></div>
 
   <section class="dock-controls">
-    <div class="dock-title">Controles do circuito</div>
+    <div class="dock-title">Circuit controls</div>
     <div id="pots" class="knobs"></div>
     <div class="knobs io">
       <div class="knob-slot"><input type="range" id="gainIn" min="-30" max="30" step="1" value="0"><output id="gainInOut" hidden>0 dB</output></div>
@@ -139,25 +128,35 @@
   </section>
 
   <section class="dock-audio" id="stepAB">
-    <div class="dock-head">
+    <div class="dock-head src">
       <div class="tgroup">
-        <label class="btn sm">Abrir áudio…<input type="file" id="audioFile" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a" hidden></label>
-        <button id="recBtn" class="btn sm">● Gravar</button>
-        <button id="demoBtn" class="btn sm">Sinal de teste</button>
+        <label class="btn sm">Open audio…<input type="file" id="audioFile" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a" hidden></label>
+        <button id="recBtn" class="btn sm" title="Record from the microphone / audio interface">● Record</button>
+        <button id="demoBtn" class="btn sm">Test signal</button>
       </div>
-      <span id="inputInfo" class="muted small ellipsis">Arraste um arquivo de áudio para esta página, grave ou use o sinal de teste.</span>
-      <span class="grow"></span>
+      <span id="inputInfo" class="muted small ellipsis">Drop an audio file on this page, record, or use the test signal.</span>
+      <span id="timeLabel" class="muted mono">0:00.0 / 0:00.0</span>
+    </div>
+    <div class="dock-head">
       <div class="transport">
-        <button id="playBtn" class="btn sm" disabled>► Tocar</button>
-        <button id="stopBtn" class="btn sm" disabled>■</button>
-        <div class="seg" role="group" aria-label="Fonte">
+        <button id="playBtn" class="btn sm" disabled>► Play</button>
+        <button id="stopBtn" class="btn sm" disabled title="Stop">■</button>
+        <div class="seg" role="group" aria-label="Source">
           <button id="selA" class="active" data-which="A" disabled>A · Original</button>
-          <button id="selB" data-which="B" disabled>B · Processado</button>
+          <button id="selB" data-which="B" disabled>B · Processed</button>
         </div>
         <label class="chk"><input type="checkbox" id="loop"> Loop</label>
-        <label class="chk" title="Ajusta o volume de B para o mesmo RMS de A, para uma comparação justa"><input type="checkbox" id="match" checked> Igualar volume</label>
-        <button id="dlBtn" class="btn sm" disabled>Baixar WAV</button>
-        <span id="timeLabel" class="muted mono">0:00.0 / 0:00.0</span>
+        <label class="chk" title="Match the volume of B to A (same RMS) for a fair comparison"><input type="checkbox" id="match" checked> Match volume</label>
+        <button id="dlBtn" class="btn sm" disabled title="Download the processed audio as a 32-bit float WAV">⬇ WAV</button>
+      </div>
+      <span class="grow"></span>
+      <div class="runbox">
+        <select id="backend" aria-label="Engine" title="Engine: where the circuit is solved and simulated">
+          <option value="wasm">Browser (WASM)</option>
+          <option value="native" disabled>Server Backend (unavailable)</option>
+        </select>
+        <button id="processBtn" class="btn primary" disabled>► Process</button>
+        <button id="cancelBtn" class="btn danger sm" hidden>■ Cancel</button>
       </div>
     </div>
 
@@ -167,8 +166,12 @@
         <canvas id="canvasA"></canvas>
       </div>
       <div class="track" data-which="B">
-        <div class="label"><b>B</b> Processado <span id="engineB" class="muted"></span> <span class="muted mono" id="peakB"></span></div>
+        <div class="label"><b>B</b> Processed <span id="engineB" class="muted"></span> <span class="muted mono" id="peakB"></span></div>
         <canvas id="canvasB"></canvas>
+        <div id="busyB" class="busy" hidden role="status" aria-live="polite">
+          <div class="spin"></div>
+          <div class="busy-col"><span id="busyText">Processing…</span><progress id="progress" max="1" value="0"></progress></div>
+        </div>
       </div>
       <div id="playhead"></div>
     </div>
@@ -177,11 +180,10 @@
 
 <!-- ═════════ barra de estado ═════════ -->
 <div id="statusbar">
-  <progress id="progress" max="1" value="0" hidden></progress>
   <span id="processInfo" class="ellipsis"></span>
   <span class="grow"></span>
-  <button id="dockToggle" class="pane-x" title="Mostrar/ocultar a doca de áudio">⌄ Áudio</button>
-  <span class="muted small">Espaço tocar/pausar · A/B alternar · Ctrl+Z desfazer · R girar · W fio</span>
+  <button id="dockToggle" class="pane-x" title="Show/hide the audio dock">⌄ Audio</button>
+  <span class="muted small">Space play/pause · A/B switch source · Ctrl+Z undo · R rotate · W wire</span>
 </div>
 
 <div id="error" class="toast error" hidden role="alert"></div>

@@ -68,7 +68,7 @@ export function initEditor(api) {
         const present = new Set([...scene.querySelectorAll('.el')].map(e => +e.dataset.id));
         for (const id of [...st.sel]) if (!present.has(id)) st.sel.delete(id);
         paintSelection(); updateToolbar(); renderProps();
-        $('edDirty').textContent = sc.version !== st.appliedVersion ? '● não aplicado ao simulador' : '';
+        $('edDirty').textContent = sc.version !== st.appliedVersion ? '● changes will be applied when you press Process' : '';
         clearTimeout(st.checkTimer); st.checkTimer = setTimeout(runCheck, 400);
     }
     async function runCheck() {
@@ -77,12 +77,12 @@ export function initEditor(api) {
             const items = JSON.parse(await E('Check')), log = $('edLog');
             log.innerHTML = '';
             const errs = items.filter(i => i.type === 'error').length, warns = items.length - errs;
-            if (!items.length) log.innerHTML = '<span class="ok">✓ Sem erros nem avisos.</span>';
+            if (!items.length) log.innerHTML = '<span class="ok">✓ No errors or warnings.</span>';
             for (const i of items) { const d = document.createElement('div'); d.className = i.type; d.textContent = (i.type === 'error' ? '✖ ' : '⚠ ') + i.msg; log.appendChild(d); }
             box.className = 'cv-badge ' + (errs ? 'err' : warns ? 'warn' : 'ok');
-            badge.textContent = errs ? `✖ ${errs} erro${errs > 1 ? 's' : ''}${warns ? ` · ${warns} aviso${warns > 1 ? 's' : ''}` : ''}` : warns ? `⚠ ${warns} aviso${warns > 1 ? 's' : ''}` : '✓ Circuito válido';
+            badge.textContent = errs ? `✖ ${errs} error${errs > 1 ? 's' : ''}${warns ? ` · ${warns} warning${warns > 1 ? 's' : ''}` : ''}` : warns ? `⚠ ${warns} warning${warns > 1 ? 's' : ''}` : '✓ Circuit is valid';
             tb.hidden = !items.length; tb.textContent = items.length; tb.classList.toggle('warn', !errs);
-        } catch (e) { $('edLog').textContent = 'Verificação falhou: ' + e.message; box.className = 'cv-badge err'; badge.textContent = 'verificação falhou'; }
+        } catch (e) { $('edLog').textContent = 'Check failed: ' + e.message; box.className = 'cv-badge err'; badge.textContent = 'check failed'; }
     }
     $('edBadgeBox').onclick = () => showTab('check');
     function paintSelection() { for (const el of scene.querySelectorAll('.el')) el.classList.toggle('sel', st.sel.has(+el.dataset.id)); }
@@ -98,9 +98,9 @@ export function initEditor(api) {
         $('edToolSel').classList.toggle('active', st.tool === 'select');
         $('edToolWire').classList.toggle('active', st.tool === 'wire');
         svg.style.cursor = st.tool === 'wire' ? 'crosshair' : st.tool === 'place' ? 'none' : 'default';
-        $('edHint').textContent = st.tool === 'place' ? `Colocando ${st.placing?.name || ''}: clique para posicionar · R gira · F espelha · Ctrl mantém · Esc cancela`
-            : st.tool === 'wire' ? 'Arraste (ou clique e clique) para ligar fios · Esc volta à seleção'
-            : 'Clique ou arraste para selecionar e mover · roda = zoom · botão do meio/direito ou Espaço+arrastar = mover a vista';
+        $('edHint').textContent = st.tool === 'place' ? `Placing ${st.placing?.name || ''}: click to place · R rotate · F flip · hold Ctrl to keep placing · Esc cancel`
+            : st.tool === 'wire' ? 'Drag (or click, then click) to draw wires · Esc returns to selection'
+            : 'Click or drag to select and move · wheel = zoom · middle/right button or Space+drag = pan';
     }
     function setTool(t) { st.tool = t; if (t !== 'place') { st.placing = null; $('edGhost').replaceChildren(); } st.wirePending = null; overlay.querySelector('#edWire')?.replaceChildren(); updateToolbar(); }
 
@@ -118,13 +118,12 @@ export function initEditor(api) {
         },
         edToolSel: () => setTool('select'), edToolWire: () => setTool('wire'),
         edFit: () => fit(),
-        edNew: async () => { if (!confirmDiscard()) return; await E('New', 'Novo circuito'); st.sel.clear(); st.appliedVersion = -1; await refresh(); fit(); },
+        edNew: async () => { if (!confirmDiscard()) return; await E('New', 'New circuit'); st.sel.clear(); st.appliedVersion = -1; await refresh(); fit(); },
         edSave: async () => {
             const xml = await E('Save'), name = (st.sc?.name || api.fileName()).replace(/[^\w\- ]+/g, '_');
             const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([xml], { type: 'application/xml' }));
             a.download = name + '.schx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
         },
-        edApply: () => apply(),
         edZoomIn: () => zoomAt(1.25, ...center()), edZoomOut: () => zoomAt(0.8, ...center()),
         themeBtn: () => setTheme(!card.querySelector('.canvas-wrap').classList.contains('dark')),
     };
@@ -132,15 +131,15 @@ export function initEditor(api) {
     function setTheme(dark) { card.querySelector('.canvas-wrap').classList.toggle('dark', dark); try { localStorage.setItem('ed.dark', dark ? '1' : '0'); } catch { } }
     setTheme(localStorage.getItem('ed.dark') !== '0');
     async function apply() {
-        try { const xml = await E('Save'); await api.applyXml(xml, st.sc?.name || 'Circuito editado'); st.appliedVersion = st.sc.version; $('edDirty').textContent = ''; return true; }
-        catch (e) { api.showError('Não foi possível aplicar: ' + e.message); return false; }
+        try { const xml = await E('Save'); await api.applyXml(xml, st.sc?.name || 'Edited circuit'); st.appliedVersion = st.sc.version; $('edDirty').textContent = ''; return true; }
+        catch (e) { api.showError('Could not apply: ' + e.message); return false; }
     }
-    const confirmDiscard = () => !st.sc || st.sc.version === st.appliedVersion || st.sc.version === 0 || confirm('Descartar as alterações que ainda não foram aplicadas ao simulador?');
+    const confirmDiscard = () => !st.sc || st.sc.version === st.appliedVersion || st.sc.version === 0 || confirm('Discard the changes that have not been applied to the simulator yet?');
     for (const [id, fn] of Object.entries(actions)) $(id).onclick = fn;
     $('edSvgBtn').onclick = async () => { try { await api.exportSvg(await E('Save'), st.sc?.name || api.fileName()); } catch (e) { api.showError(e.message); } };
     $('edOpenFile').onchange = async (e) => {
         const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-        try { await E('Load', await f.text()); st.sel.clear(); st.appliedVersion = -1; await refresh(); fit(); } catch (err) { api.showError('Arquivo inválido: ' + err.message); }
+        try { await E('Load', await f.text()); st.sel.clear(); st.appliedVersion = -1; await refresh(); fit(); } catch (err) { api.showError('Invalid file: ' + err.message); }
     };
 
     // ───── placing ─────
@@ -157,16 +156,16 @@ export function initEditor(api) {
     // ───── palette ─────
     // Items are regrouped for pedal / preamp work. `quick` are the parts used constantly.
     const QUICK = ['Input', 'Speaker', 'Ground', 'Resistor', 'Capacitor', 'Potentiometer', 'Diode', 'BJT', 'JFET', 'Triode', 'Op-Amp', 'SPDT', 'Rail', 'Inductor', 'Pentode', 'Transformer'];
-    const QUICK_LABEL = { Potentiometer: 'Pot', 'Op-Amp': 'Op-Amp', Transformer: 'Trafo', Speaker: 'Saída', Ground: 'Terra' };
+    const QUICK_LABEL = { Potentiometer: 'Pot', 'Op-Amp': 'Op-Amp', Transformer: 'Xfmr', Speaker: 'Output', Ground: 'Ground' };
     const GROUPS = [
-        ['Entrada, saída e alimentação', ['Input', 'Speaker', 'Voltage Source', 'Current Source', 'Named Voltage', 'Named Current', 'Rail', 'Ground', 'Port']],
-        ['Passivos', ['Resistor', 'Capacitor', 'Inductor', 'Potentiometer', 'Variable Resistor', 'Transformer', 'Center Tap Transformer']],
-        ['Semicondutores', ['Diode', 'BJT', 'JFET', 'Op-Amp', 'Ideal Op-Amp']],
-        ['Válvulas', ['Triode', 'Pentode']],
-        ['Chaves', ['SPDT', 'SP3T', 'SP4T', 'SP5T']],
-        ['Ligações e utilitários', ['Wire', 'Named Wire', 'Label', 'Circuit', 'Buffer', 'Delay Buffer']],
+        ['Input, output & power', ['Input', 'Speaker', 'Voltage Source', 'Current Source', 'Named Voltage', 'Named Current', 'Rail', 'Ground', 'Port']],
+        ['Passives', ['Resistor', 'Capacitor', 'Inductor', 'Potentiometer', 'Variable Resistor', 'Transformer', 'Center Tap Transformer']],
+        ['Semiconductors', ['Diode', 'BJT', 'JFET', 'Op-Amp', 'Ideal Op-Amp']],
+        ['Tubes', ['Triode', 'Pentode']],
+        ['Switches', ['SPDT', 'SP3T', 'SP4T', 'SP5T']],
+        ['Wiring & utilities', ['Wire', 'Named Wire', 'Label', 'Circuit', 'Buffer', 'Delay Buffer']],
     ];
-    const LIB_TITLE = { Diodes: 'Diodos (modelos)', Transistors: 'Transistores (modelos)', OpAmps: 'Op-amps (modelos)', Tubes: 'Válvulas (modelos)' };
+    const LIB_TITLE = { Diodes: 'Diode models', Transistors: 'Transistor models', OpAmps: 'Op-amp models', Tubes: 'Tube models' };
     let thumbIO = null;
     async function fillThumb(div) {
         try {
@@ -194,7 +193,7 @@ export function initEditor(api) {
         st.palette = JSON.parse(await E('Palette'));
         const box = $('edPalette'); box.innerHTML = '';
         thumbIO = new IntersectionObserver((es) => { for (const en of es) if (en.isIntersecting) { thumbIO.unobserve(en.target); fillThumb(en.target); } }, { root: box, rootMargin: '120px' });
-        const generic = (st.palette.find(c => c.category === 'Genéricos') || { items: [] }).items;
+        const generic = (st.palette.find(c => c.category === 'Generic') || { items: [] }).items;
         const byName = new Map(); for (const it of generic) if (!byName.has(it.name)) byName.set(it.name, it);
         // quick-access grid
         const q = document.createElement('div'); q.className = 'quick'; q.id = 'edQuick';
@@ -216,7 +215,7 @@ export function initEditor(api) {
             const items = []; for (const it of generic) if (names.includes(it.name) && !used.has(it)) { items.push(it); used.add(it); }
             addGroup(title, items, title, i === 1);
         });
-        addGroup('Outros', generic.filter(it => !used.has(it)), 'Outros', false);
+        addGroup('Other', generic.filter(it => !used.has(it)), 'Other', false);
         for (const cat of st.palette) if (LIB_TITLE[cat.category]) addGroup(LIB_TITLE[cat.category], cat.items, LIB_TITLE[cat.category], false);
     }
     $('edSearch').oninput = (e) => {
@@ -233,13 +232,13 @@ export function initEditor(api) {
     async function renderProps() {
         const box = $('edProps'); box.innerHTML = '';
         if (st.sel.size === 0) {
-            box.innerHTML = '<h3>Circuito</h3>';
-            box.append(field('Nome', st.sc?.name || '', async (v) => { await E('SetMeta', v, st.sc.description || ''); await refresh(); }),
-                       field('Descrição', st.sc?.description || '', async (v) => { await E('SetMeta', st.sc.name || '', v); await refresh(); }));
+            box.innerHTML = '<h3>Circuit</h3>';
+            box.append(field('Name', st.sc?.name || '', async (v) => { await E('SetMeta', v, st.sc.description || ''); await refresh(); }),
+                       field('Description', st.sc?.description || '', async (v) => { await E('SetMeta', st.sc.name || '', v); await refresh(); }));
             const p = document.createElement('p'); p.className = 'muted small';
-            p.textContent = `${st.sc?.elements ?? 0} elementos. Selecione um componente para editar suas propriedades.`; box.appendChild(p); return;
+            p.textContent = `${st.sc?.elements ?? 0} elements. Select a component to edit its properties.`; box.appendChild(p); return;
         }
-        if (st.sel.size > 1) { box.innerHTML = `<h3>${st.sel.size} elementos selecionados</h3>`; return; }
+        if (st.sel.size > 1) { box.innerHTML = `<h3>${st.sel.size} elements selected</h3>`; return; }
         const id = [...st.sel][0], info = JSON.parse(await E('GetProps', id));
         if (!st.sel.has(id)) return;
         box.innerHTML = ''; const h = document.createElement('h3'); h.textContent = info.title || 'Elemento'; box.appendChild(h);
@@ -388,10 +387,10 @@ export function initEditor(api) {
         async open(xml, name) {
             st.open = true;
             if (!ch) { ch = makeChannel(); }
-            $('edDirty').textContent = 'carregando editor…'; $('edBadge').textContent = 'carregando…';
+            $('edDirty').textContent = 'loading editor…'; $('edBadge').textContent = 'loading…';
             try {
                 await ch.ready; await buildPalette();
-                if (xml) await E('Load', xml); else await E('New', name || 'Novo circuito');
+                if (xml) await E('Load', xml); else await E('New', name || 'New circuit');
                 st.sel.clear(); setTool('select'); st.appliedVersion = 0; applyCam(); await refresh(); fit();
                 st.appliedVersion = st.sc.version; $('edDirty').textContent = '';
                 if (document.activeElement === document.body) svg.focus({ preventScroll: true });

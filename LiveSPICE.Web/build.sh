@@ -14,7 +14,7 @@ for group in ('Examples', 'Circuits'):
     for f in sorted(os.listdir(d)):
         if f.endswith('.schx'):
             shutil.copy(os.path.join(d, f), os.path.join(dest, group + '__' + f))
-            index.append({'group': 'Exemplos' if group == 'Examples' else 'Testes do motor',
+            index.append({'group': 'Examples' if group == 'Examples' else 'Engine tests',
                           'name': f[:-5], 'file': 'circuits/' + group + '__' + f})
 json.dump(index, open(os.path.join(dest, 'index.json'), 'w'), ensure_ascii=False, indent=1)
 print(len(index), 'circuits')

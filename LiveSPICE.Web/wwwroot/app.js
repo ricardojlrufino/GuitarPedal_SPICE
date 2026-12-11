@@ -43,7 +43,7 @@ const audioCtx = () => {
     return S.ctx;
 };
 const fmtTime = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
-const db = (x) => (20 * Math.log10(Math.max(x, 1e-9))).toFixed(1) + ' dBFS';
+const db = (x) => x < 1e-7 ? '-∞ dBFS' : (20 * Math.log10(x)).toFixed(1) + ' dBFS';
 function showError(msg) { const e = $('error'); e.hidden = !msg; e.textContent = msg || ''; }
 
 // ───────────────────────── circuits ─────────────────────────
@@ -60,28 +60,29 @@ async function loadCircuitList() {
         }
         const def = [...sel.options].find(o => /Bassman Preamp\+Tone/.test(o.text)) || sel.options[0];
         if (def) { sel.value = def.value; await selectCircuit(await (await fetch(def.value)).text()); }
-    } catch (e) { $('circuitInfo').textContent = 'Lista de circuitos indisponível: ' + e.message; }
+    } catch (e) { $('circuitInfo').textContent = 'Circuit list unavailable: ' + e.message; }
 }
 
+const CIRCUIT_ERR = 'This circuit needs exactly 1 Input component and at least 1 Speaker.';
 async function selectCircuit(xml) {
     S.xml = xml; S.info = null; S.pots = {};
-    $('pots').innerHTML = ''; $('circuitInfo').textContent = 'analisando…';
+    $('pots').innerHTML = ''; $('circuitInfo').textContent = 'analyzing…';
     clearOutput(); updateButtons();
     try {
         await workerReady;
         const { info } = await call({ type: 'load', xml });
         S.info = info;
-        $('circuitInfo').textContent = [info.name, `${info.inputs} entrada(s), ${info.outputs} saída(s)`].filter(Boolean).join(' · ');
-        if (info.inputs !== 1 || info.outputs < 1) showError('Este circuito precisa de exatamente 1 componente Input e ao menos 1 Speaker.'); else showError('');
+        $('circuitInfo').textContent = [info.name, `${info.inputs} input(s), ${info.outputs} output(s)`].filter(Boolean).join(' · ');
+        if (info.inputs !== 1 || info.outputs < 1) showError(CIRCUIT_ERR); else if ($('error').textContent === CIRCUIT_ERR) showError('');   // only clear our own message
         for (const p of info.pots) {
             S.pots[p.name] = p.value;
             const r = document.createElement('input');
             Object.assign(r, { type: 'range', min: 0, max: 1, step: 0.01, value: p.value });
             $('pots').appendChild(r);
-            knobify(r, { label: p.name, format: (v) => (v * 10).toFixed(1), title: `${p.name}${p.group ? ' (grupo ' + p.group + ')' : ''} — arraste, role o mouse ou use as setas · duplo clique restaura` });
+            knobify(r, { label: p.name, format: (v) => (v * 10).toFixed(1), title: `${p.name}${p.group ? ' (group ' + p.group + ')' : ''} — drag, scroll or use the arrow keys · double-click to reset` });
             r.addEventListener('input', () => { S.pots[p.name] = +r.value; });
         }
-    } catch (e) { $('circuitInfo').textContent = ''; showError('Não foi possível ler o circuito: ' + e.message); S.xml = null; }
+    } catch (e) { $('circuitInfo').textContent = ''; showError('Could not read the circuit: ' + e.message); S.xml = null; }
     updateButtons();
 }
 
@@ -108,7 +109,7 @@ function setInput(audioBuffer, label) {
 }
 async function decodeBlob(blob, label) {
     try { setInput(await audioCtx().decodeAudioData(await blob.arrayBuffer()), label); showError(''); }
-    catch (e) { showError('Não foi possível decodificar o áudio: ' + e.message); }
+    catch (e) { showError('Could not decode the audio file: ' + e.message); }
 }
 $('audioFile').onchange = (e) => { const f = e.target.files[0]; if (f) decodeBlob(f, f.name); e.target.value = ''; };
 for (const ev of ['dragenter', 'dragover']) addEventListener(ev, (e) => { e.preventDefault(); document.body.classList.add('dragging'); });
@@ -127,24 +128,81 @@ function makeDemo() {   // plucked low-E style notes with harmonics, 4 s
     return buf;
 }
 
-// recording
-let rec = null;
-$('recBtn').onclick = async () => {
-    if (rec) { rec.recorder.stop(); return; }
+// ── recording ──
+// Captures raw PCM with Web Audio (an AudioWorklet, falling back to ScriptProcessor) instead of MediaRecorder: no lossy codec in front
+// of the amp simulation, no decode step, and the level can be shown live so a silent / wrong input device is obvious.
+const rec = { active: false, starting: false };
+const REC_WORKLET = `class R extends AudioWorkletProcessor{constructor(){super();this.b=[];this.n=0}process(i){const c=i[0]&&i[0][0];if(c){this.b.push(c.slice());this.n+=c.length;if(this.n>=2048){const o=new Float32Array(this.n);let p=0;for(const x of this.b){o.set(x,p);p+=x.length}this.port.postMessage(o,[o.buffer]);this.b=[];this.n=0}}return true}}registerProcessor('rec-proc',R)`;
+let recModule = null;
+function micErrorMessage(e) {
+    const n = e && e.name;
+    if (n === 'NotAllowedError' || n === 'SecurityError') return 'Microphone access was denied. Allow it for this site (the icon next to the address bar) and click Record again.';
+    if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'No microphone / audio input device was found.';
+    if (n === 'NotReadableError' || n === 'AbortError') return 'The microphone could not be opened. It may be in use by another application.';
+    return 'Microphone unavailable: ' + ((e && e.message) || e);
+}
+function recFail(msg) { $('inputInfo').textContent = '⚠ ' + msg; showError(msg); }
+function setRecButton(state) {
+    const b = $('recBtn');
+    b.classList.toggle('recording', state === 'rec'); b.disabled = state === 'wait';
+    b.textContent = state === 'rec' ? '■ Stop' : state === 'wait' ? '● Waiting…' : '● Record';
+}
+function drawRec() {
+    const c = $('canvasA'), dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+    c.width = Math.max(1, Math.floor(w * dpr)); c.height = Math.floor(h * dpr);
+    const g = c.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
+    g.strokeStyle = '#2c313a'; g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
+    const n = Math.floor(w / 2), pk = rec.peaks.slice(-n); g.fillStyle = '#ff5a5a';
+    pk.forEach((p, i) => { const a = Math.max(1, Math.min(1, p) * (h / 2 - 2)); g.fillRect(w - (pk.length - i) * 2, h / 2 - a, 1.5, a * 2); });
+}
+async function startRec() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+        return recFail(isSecureContext ? 'This browser cannot capture audio.' : 'Microphone access needs a secure page. Open this app as http://localhost:PORT (or HTTPS) instead of the network address.');
+    rec.starting = true; setRecButton('wait'); $('inputInfo').textContent = 'Waiting for microphone permission…'; showError('');
+    let stream = null, nodes = [];
     try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-        const chunks = [], recorder = new MediaRecorder(stream), t0 = performance.now();
-        const tick = setInterval(() => $('inputInfo').textContent = `Gravando… ${((performance.now() - t0) / 1000).toFixed(1)} s`, 100);
-        rec = { recorder };
-        recorder.ondataavailable = (e) => chunks.push(e.data);
-        recorder.onstop = async () => {
-            clearInterval(tick); stream.getTracks().forEach(t => t.stop()); rec = null;
-            $('recBtn').classList.remove('recording'); $('recBtn').textContent = '● Gravar';
-            await decodeBlob(new Blob(chunks, { type: recorder.mimeType }), 'Gravação');
+        stopPlayback(true);
+        const ctx = audioCtx();
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+        const src = ctx.createMediaStreamSource(stream), mute = ctx.createGain(); mute.gain.value = 0; mute.connect(ctx.destination);
+        const chunks = [], t0 = performance.now(); rec.peaks = []; rec.maxPeak = 0;
+        const onChunk = (data) => {
+            chunks.push(data); let pk = 0; for (let i = 0; i < data.length; i++) { const v = Math.abs(data[i]); if (v > pk) pk = v; }
+            rec.peaks.push(pk); rec.maxPeak = Math.max(rec.maxPeak, pk);
         };
-        recorder.start(); $('recBtn').classList.add('recording'); $('recBtn').textContent = '■ Parar';
-    } catch (e) { showError('Microfone indisponível: ' + e.message); }
-};
+        if (ctx.audioWorklet) {
+            recModule ||= ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([REC_WORKLET], { type: 'text/javascript' })));
+            await recModule;
+            const node = new AudioWorkletNode(ctx, 'rec-proc', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
+            node.port.onmessage = (e) => onChunk(e.data); src.connect(node); node.connect(mute); nodes = [src, node, mute];
+        } else {
+            const node = ctx.createScriptProcessor(2048, 1, 1);
+            node.onaudioprocess = (e) => onChunk(new Float32Array(e.inputBuffer.getChannelData(0))); src.connect(node); node.connect(mute); nodes = [src, node, mute];
+        }
+        rec.stop = () => {
+            rec.active = false; clearInterval(rec.tick);
+            for (const n of nodes) { try { n.disconnect(); } catch { } if (n.port) n.port.onmessage = null; if (n.onaudioprocess) n.onaudioprocess = null; }
+            stream.getTracks().forEach(t => t.stop()); setRecButton('idle');
+            let total = 0; for (const c of chunks) total += c.length;
+            const pcm = new Float32Array(total); let p = 0; for (const c of chunks) { pcm.set(c, p); p += c.length; }
+            if (total < ctx.sampleRate * 0.1) { drawAll(); return recFail('The recording is too short.'); }
+            const buf = ctx.createBuffer(1, total, ctx.sampleRate); buf.copyToChannel(pcm, 0);
+            setInput(buf, 'Recording');
+            if (rec.maxPeak < 1e-4) recFail('The recording is silent. Check the input device selected in your system / browser and its volume.');
+        };
+        rec.active = true; rec.starting = false; setRecButton('rec');
+        rec.tick = setInterval(() => {
+            const sec = (performance.now() - t0) / 1000, last = rec.peaks[rec.peaks.length - 1] || 0;
+            $('inputInfo').textContent = `Recording… ${sec.toFixed(1)} s · level ${db(last)}` + (sec > 1.5 && rec.maxPeak < 1e-4 ? ' · ⚠ no signal, check the input device' : '');
+            drawRec();
+        }, 50);
+    } catch (e) {
+        for (const n of nodes) { try { n.disconnect(); } catch { } }
+        if (stream) stream.getTracks().forEach(t => t.stop());
+        rec.active = false; rec.starting = false; setRecButton('idle'); recFail(micErrorMessage(e));
+    }
+}
+$('recBtn').onclick = () => { if (rec.active) rec.stop(); else if (!rec.starting) startRec(); };
 
 // ───────────────────────── processing ─────────────────────────
 function clearOutput() { S.outBuf = null; S.results = {}; renderComparison(); if (S.which === 'B') { stopPlayback(true); S.which = 'A'; } drawAll(); updateButtons(); }
@@ -155,7 +213,7 @@ function options() {
     };
 }
 // Runs one backend and resolves to {output: Float32Array, stats}.
-const KIND_LABEL = { wasm: 'Navegador (WASM)', native: 'Python · .NET nativo' };
+const KIND_LABEL = { wasm: 'Browser (WASM)', native: 'Server Backend' };
 const bytesToB64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
 function b64ToF32(b64) { const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return new Float32Array(u8.buffer); }
 
@@ -172,7 +230,7 @@ async function runNative() {
         method: 'POST', signal: ac.signal, headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ xml: S.xml, options: options(), input: bytesToB64(new Uint8Array(f32.buffer, f32.byteOffset, f32.byteLength)) }),
     });
-    if (!res.ok) throw new Error('Backend nativo: HTTP ' + res.status + ' ' + (await res.text()).slice(0, 200));
+    if (!res.ok) throw new Error('Server backend: HTTP ' + res.status + ' ' + (await res.text()).slice(0, 200));
     const reader = res.body.getReader(), dec = new TextDecoder(); let buf = '', done = null;
     for (;;) {
         const { value, done: end } = await reader.read();
@@ -189,7 +247,7 @@ async function runNative() {
         if (end) break;
     }
     S.abort = null;
-    if (!done) throw new Error('O backend nativo encerrou sem resultado.');
+    if (!done) throw new Error('The server backend exited without a result.');
     const stats = done.stats; stats.totalSeconds = (performance.now() - t0) / 1000;
     return { output: b64ToF32(done.output), stats };
 }
@@ -200,24 +258,24 @@ async function processNow(mode = 'selected') {
     if (editor.isDirty() && !(await editor.apply())) return false;          // edits are applied automatically before simulating
     if (!S.xml) return false;
     S.busy = true; updateButtons(); stopPlayback(true);
-    $('progress').hidden = false; $('cancelBtn').hidden = false; $('progress').value = 0;
+    $('busyB').hidden = false; $('cancelBtn').hidden = false; $('progress').value = 0; $('busyText').textContent = 'Starting…';    // loading overlay sits on the "B · Processed" card
     const kinds = mode === 'both' ? ['native', 'wasm'] : [$('backend').value];
     let ok = false;
     try {
         for (const kind of kinds) {
             const t0 = performance.now(), tag = mode === 'both' ? `[${KIND_LABEL[kind]}] ` : '';
-            $('processInfo').textContent = tag + (kind === 'wasm' ? 'resolvendo o circuito…' : 'enviando ao backend nativo…');
-            onProgress = (f) => { $('progress').value = f; $('processInfo').textContent = `${tag}simulando ${(f * 100).toFixed(0)}% · ${((performance.now() - t0) / 1000).toFixed(1)} s`; };
+            $('processInfo').textContent = tag + (kind === 'wasm' ? 'solving the circuit…' : 'sending to the server backend…'); $('busyText').textContent = $('processInfo').textContent;
+            onProgress = (f) => { $('progress').value = f; $('processInfo').textContent = `${tag}simulating ${(f * 100).toFixed(0)}% · ${((performance.now() - t0) / 1000).toFixed(1)} s`;  $('busyText').textContent = $('processInfo').textContent; };
             const key = JSON.stringify([S.xml.length, S.xml.slice(0, 200), options(), S.inBuf.length]);
             const { output, stats } = kind === 'native' ? await runNative() : await runWasm(mode === 'both');
             S.results[kind] = { output, stats, key };
             applyOutput(output, kind);
             const st = stats;
-            $('processInfo').textContent = `${KIND_LABEL[kind]}: pronto em ${st.totalSeconds.toFixed(1)} s (solver ${st.solveSeconds.toFixed(1)} s, simulação ${st.realtime.toFixed(2)}× tempo real)`;
+            $('processInfo').textContent = `${KIND_LABEL[kind]}: done in ${st.totalSeconds.toFixed(1)} s (solver ${st.solveSeconds.toFixed(1)} s, simulation ${st.realtime.toFixed(2)}× realtime)`;
         }
         ok = true; renderComparison(); if (mode === 'both') editor.showTab('sim');
-    } catch (e) { showError(e.name === 'AbortError' ? 'Cancelado.' : e.message); $('processInfo').textContent = ''; }
-    onProgress = null; S.abort = null; S.busy = false; $('progress').hidden = true; $('cancelBtn').hidden = true; updateButtons();
+    } catch (e) { showError(e.name === 'AbortError' ? 'Cancelled.' : e.message); $('processInfo').textContent = ''; }
+    onProgress = null; S.abort = null; S.busy = false; $('busyB').hidden = true; $('cancelBtn').hidden = true; updateButtons();
     return ok && !!S.outBuf;
 }
 function applyOutput(f32, kind) {
@@ -250,26 +308,25 @@ function renderComparison() {
     let note = '';
     const w = S.results.wasm, n = S.results.native;
     if (w && n) {
-        if (w.key !== n.key) note = 'Os dois resultados foram gerados com parâmetros diferentes; rode "Rodar nos dois" para uma comparação direta.';
-        else if (w.output.length !== n.output.length) note = 'As saídas têm tamanhos diferentes.';
+        if (w.key !== n.key) note = 'The two results were produced with different parameters; run each engine again with the same circuit, audio and settings.';
+        else if (w.output.length !== n.output.length) note = 'The outputs have different lengths.';
         else {
             let maxd = 0, se = 0, sr = 0;
             for (let i = 0; i < n.output.length; i++) { const d = w.output[i] - n.output[i]; maxd = Math.max(maxd, Math.abs(d)); se += d * d; sr += n.output[i] * n.output[i]; }
             const rel = Math.sqrt(se / Math.max(sr, 1e-30));
-            note = `Diferença entre as saídas: máx |Δ| = ${maxd.toExponential(2)} · erro RMS relativo = ${(rel * 100).toExponential(2)} %. ` +
-                `Nativo é ${(w.stats.simSeconds / n.stats.simSeconds).toFixed(1)}× mais rápido na simulação` +
-                (w.stats.solveSeconds > 0 ? ` e ${(w.stats.solveSeconds / n.stats.solveSeconds).toFixed(1)}× no solver.` : '.');
+            note = `Difference between outputs: max |Δ| = ${maxd.toExponential(2)} · relative RMS error = ${(rel * 100).toExponential(2)} %. ` +
+                `The server backend is ${(w.stats.simSeconds / n.stats.simSeconds).toFixed(1)}× faster in simulation` +
+                (w.stats.solveSeconds > 0 ? ` and ${(w.stats.solveSeconds / n.stats.solveSeconds).toFixed(1)}× in the solver.` : '.');
         }
-    } else note = 'Rode o outro motor com os mesmos parâmetros para comparar.';
-    $('cmpNote').textContent = note + ' O tempo "total" do nativo inclui a partida do processo .NET e a transferência do áudio.';
+    } else note = 'Run the other engine with the same parameters to compare.';
+    $('cmpNote').textContent = note + ' The server backend\'s "total" time includes starting the .NET process and transferring the audio.';
 }
 $('processBtn').onclick = () => processNow('selected');
-$('bothBtn').onclick = () => processNow('both');
 $('cancelBtn').onclick = async () => {       // the WASM engine call is synchronous: restart the worker
     if (S.abort) { S.abort.abort(); return; }
-    for (const p of pending.values()) p.reject(new Error('Cancelado.'));
-    pending.clear(); worker.terminate(); S.ready = false; setEngine('reiniciando motor…');
-    startWorker(); await workerReady; S.ready = true; setEngine('motor pronto', 'ok');
+    for (const p of pending.values()) p.reject(new Error('Cancelled.'));
+    pending.clear(); worker.terminate(); S.ready = false; setEngine('restarting engine…');
+    startWorker(); await workerReady; S.ready = true; setEngine('engine ready', 'ok');
     if (S.xml) selectCircuit(S.xml);
 };
 const rms = (a) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * a[i]; return Math.sqrt(s / a.length); };
@@ -294,7 +351,7 @@ function drawWave(canvas, buf, color, peakLabel) {
     }
 }
 function drawAll() {
-    drawWave($('canvasA'), S.inBuf, '#5aa9ff', $('peakA'));
+    if (rec.active) drawRec(); else drawWave($('canvasA'), S.inBuf, '#5aa9ff', $('peakA'));
     drawWave($('canvasB'), S.outBuf, '#ff9f1a', $('peakB'));
     $('engineB').textContent = S.outBuf && S.outKind ? '· ' + KIND_LABEL[S.outKind] : '';
     for (const t of document.querySelectorAll('.track')) t.classList.toggle('active', t.dataset.which === S.which);
@@ -380,26 +437,25 @@ $('dlBtn').onclick = () => {
 const editor = initEditor({
     showError,
     exportSvg,
-    fileName: () => ($('circuitSelect').selectedOptions[0]?.text || 'circuito').replace(/^✎\s*/, '').replace(/ \(editado\)$/, ''),
+    fileName: () => ($('circuitSelect').selectedOptions[0]?.text || 'circuit').replace(/^✎\s*/, '').replace(/ \(edited\)$/, ''),
     async applyXml(xml, name) {                    // use the edited circuit in the simulator
         const key = 'custom:edited', sel = $('circuitSelect');
         S.custom[key] = xml;
         let opt = [...sel.options].find(o => o.value === key);
         if (!opt) { opt = new Option('', key); sel.add(opt, 0); }
-        opt.textContent = '✎ ' + name + ' (editado)';
+        opt.textContent = '✎ ' + name + ' (edited)';
         sel.value = key;
         await selectCircuit(xml);
         if (S.info && (S.info.inputs !== 1 || S.info.outputs < 1))
-            showError('Circuito aplicado, mas para simular ele precisa de exatamente 1 Input e ao menos 1 Speaker.');
+            showError('Circuit applied, but to simulate it needs exactly 1 Input and at least 1 Speaker.');
     },
 });
-$('editBtn').onclick = () => { if (!S.xml) return; if (!editor.isDirty() || confirm('Recarregar o editor com o circuito do simulador? As alterações não aplicadas serão perdidas.')) editor.open(S.xml, 'Novo circuito'); };
+$('editBtn').onclick = () => { if (!S.xml) return; if (!editor.isDirty() || confirm('Reload the editor with the simulator\'s circuit? Unapplied changes will be lost.')) editor.open(S.xml, 'New circuit'); };
 
 // ───────────────────────── UI glue ─────────────────────────
 function updateButtons() {
     $('processBtn').disabled = !(S.ready && S.inBuf && S.xml && S.info && S.info.inputs === 1 && S.info.outputs > 0) || S.busy;
-    $('bothBtn').hidden = !S.native; $('bothBtn').disabled = $('processBtn').disabled;
-    $('playBtn').disabled = !S.inBuf; $('playBtn').textContent = S.playing ? '❚❚ Pausar' : '► Tocar';
+    $('playBtn').disabled = !S.inBuf; $('playBtn').textContent = S.playing ? '❚❚ Pause' : '► Play';
     $('stopBtn').disabled = !S.inBuf;
     $('selA').disabled = !S.inBuf; $('selB').disabled = !S.outBuf; $('dlBtn').disabled = !S.outBuf;
     $('selA').classList.toggle('active', S.which === 'A'); $('selB').classList.toggle('active', S.which === 'B');
@@ -408,7 +464,7 @@ function setEngine(text, cls = '') { const p = $('engineStatus'); p.textContent 
 S.custom = {};
 let lastSel = '';
 async function openCircuit(xml) { await selectCircuit(xml); if (S.xml) editor.open(S.xml); }
-const discardOk = () => !editor.isDirty() || confirm('Há alterações não aplicadas no editor. Descartar e abrir outro circuito?');
+const discardOk = () => !editor.isDirty() || confirm('The editor has unapplied changes. Discard them and open another circuit?');
 $('circuitSelect').onfocus = () => { lastSel = $('circuitSelect').value; };
 $('circuitSelect').onchange = async (e) => {
     if (!discardOk()) { e.target.value = lastSel; return; }
@@ -424,7 +480,7 @@ const saveLayout = () => { try { localStorage.setItem(LAYOUT_KEY, JSON.stringify
 function applyLayout() {
     for (const side of ['left', 'right', 'dock']) document.body.classList.toggle('hide-' + side, !!layout[side]);
     if (layout.dockH) document.documentElement.style.setProperty('--dock-h', layout.dockH + 'px');
-    $('dockToggle').textContent = (layout.dock ? '⌃' : '⌄') + ' Áudio';
+    $('dockToggle').textContent = (layout.dock ? '⌃' : '⌄') + ' Audio';
     for (const b of document.querySelectorAll('.edge-toggle')) { const side = b.dataset.collapse; b.textContent = (side === 'left') === !layout[side] ? '‹' : '›'; }
     requestAnimationFrame(() => { dispatchEvent(new Event('resize')); });
 }
@@ -439,19 +495,19 @@ $('dockSplit').addEventListener('pointerdown', (e) => {
 });
 applyLayout();
 const dbFmt = (v) => (v > 0 ? '+' : '') + v + ' dB';
-knobify($('gainIn'), { label: 'Entrada', format: dbFmt, size: 46, title: 'Ganho aplicado ao áudio antes do circuito (simula a saída da guitarra / nível do pedal anterior)' });
-knobify($('gainOut'), { label: 'Saída', format: dbFmt, size: 46, title: 'Ganho aplicado ao áudio depois do circuito' });
+knobify($('gainIn'), { label: 'Input', format: dbFmt, size: 46, title: 'Gain applied to the audio before the circuit (simulates the guitar output / previous pedal level)' });
+knobify($('gainOut'), { label: 'Output', format: dbFmt, size: 46, title: 'Gain applied to the audio after the circuit' });
 
 (async () => {
     startWorker();
     const t0 = performance.now();
-    try { await workerReady; S.ready = true; setEngine(`motor pronto (${((performance.now() - t0) / 1000).toFixed(1)} s)`, 'ok'); }
-    catch (e) { setEngine('erro no motor', 'bad'); showError(e.message); }
+    try { await workerReady; S.ready = true; setEngine(`engine ready (${((performance.now() - t0) / 1000).toFixed(1)} s)`, 'ok'); }
+    catch (e) { setEngine('engine error', 'bad'); showError(e.message); }
     try {
         const st = await (await fetch('api/status', { cache: 'no-store' })).json();
         if (st.native) {
             S.native = true; const o = $('backend').querySelector('option[value=native]');
-            o.disabled = false; o.textContent = 'Python · .NET nativo'; $('backend').value = 'native';
+            o.disabled = false; o.textContent = 'Server Backend'; $('backend').value = 'native';
         }
     } catch { /* static hosting: only the WASM engine is available */ }
     await loadCircuitList();

@@ -11,7 +11,7 @@ const polar = (r, deg) => [r * Math.sin(deg * Math.PI / 180), -r * Math.cos(deg 
 export function knobify(input, { label = '', format = (v) => String(v), size = 58, title = '' } = {}) {
     const min = +input.min, max = +input.max, step = +input.step || 1, def = +input.value;
     const wrap = document.createElement('div');
-    wrap.className = 'knob'; wrap.tabIndex = 0; wrap.title = title || (label + ' — arraste, role o mouse ou use as setas · duplo clique restaura');
+    wrap.className = 'knob'; wrap.tabIndex = 0; wrap.title = title || (label + ' — drag, scroll or use the arrow keys · double-click to reset');
     wrap.setAttribute('role', 'slider'); wrap.setAttribute('aria-label', label);
     wrap.setAttribute('aria-valuemin', min); wrap.setAttribute('aria-valuemax', max);
 

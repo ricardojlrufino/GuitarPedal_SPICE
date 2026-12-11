@@ -187,12 +187,12 @@ public static partial class Editor
         }
         Component? Make(Type t) { try { return (Component)Activator.CreateInstance(t)!; } catch { return null; } }
 
-        foreach (var t in Common) { try { if (Make(t) is Component c) Add("Comuns", c); } catch { } }
+        foreach (var t in Common) { try { if (Make(t) is Component c) Add("Common", c); } catch { } }
         var skip = new HashSet<string> { "Error", "Warning", "UnserializedComponent" };
         foreach (var t in typeof(Component).Assembly.GetTypes()
                      .Where(t => t.IsPublic && !t.IsAbstract && typeof(Component).IsAssignableFrom(t) && t.GetCustomAttribute<ObsoleteAttribute>() == null && !skip.Contains(t.Name))
                      .OrderBy(t => t.Name))
-        { try { if (Make(t) is Component c) Add("Genéricos", c); } catch { } }
+        { try { if (Make(t) is Component c) Add("Generic", c); } catch { } }
 
         var asm = typeof(Editor).Assembly;
         foreach (var res in asm.GetManifestResourceNames().Where(n => n.StartsWith("lib/")).OrderBy(n => n))
@@ -411,7 +411,7 @@ public static partial class Editor
     [JSExport]
     public static string SetProp(int id, string name, string text)
     {
-        if (!byId.TryGetValue(id, out var el) || el is not Symbol sym) return "Componente não encontrado.";
+        if (!byId.TryGetValue(id, out var el) || el is not Symbol sym) return "Component not found.";
         var p = EditableProps(sym.Component).FirstOrDefault(x => x.Name == name);
         if (p == null) return "Propriedade desconhecida.";
         try
