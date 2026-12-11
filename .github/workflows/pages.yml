@@ -47,6 +47,7 @@ jobs:
         run: |
           SITE=LiveSPICE.Web/bin/Release/net8.0/browser-wasm/AppBundle
           touch "$SITE/.nojekyll"          # serve the _framework folder as-is
+          test -f "$SITE/index.html" && test -d "$SITE/_framework" || { echo "::error::The app bundle is incomplete (dotnet $(dotnet --version))"; exit 1; }
           du -sh "$SITE"
 
       - name: Configure Pages
