@@ -38,6 +38,7 @@ jobs:
           dotnet-version: 8.0.x
 
       - name: Install the WebAssembly workload
+        working-directory: LiveSPICE.Web      # picks up global.json, so the workload is installed for SDK 8
         run: dotnet workload install wasm-experimental
 
       - name: Build the app and bundle the example circuits
